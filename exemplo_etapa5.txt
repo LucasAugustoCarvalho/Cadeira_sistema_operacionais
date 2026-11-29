@@ -1,0 +1,9 @@
+login --user root --password demo123
+create_process --name App_Web --burst 8ms --priority 1 --syscall "read_disk at 3ms (duration: 4ms)"
+create_process --name App_Render --burst 5ms --priority 2 --syscall random
+create_process --name App_Aux --burst 4ms --priority 1
+schedule --algorithm Priority_RR --quantum 2ms
+create_process --name T1 --burst 5ms --priority 1 --mutex "lock Buffer_Video at 1ms" --mutex "unlock Buffer_Video at 4ms"
+create_process --name T2 --burst 4ms --priority 1 --mutex "lock Buffer_Video at 1ms" --mutex "unlock Buffer_Video at 3ms"
+schedule --algorithm Priority_RR --quantum 1ms
+metrics

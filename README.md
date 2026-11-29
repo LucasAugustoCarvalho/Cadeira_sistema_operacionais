@@ -213,3 +213,17 @@ memory_algorithm SECOND_CHANCE
 - `SWAP_IN` e `SWAP_OUT` são eventos didáticos registrados na fila de E/S integrada da Etapa 2; não são gravados bytes de memória reais em um arquivo de swap persistente. A política não simula páginas sujas ou tempos reais.
 - A tabela de páginas é criada sem reservar molduras; a primeira referência gera um page fault. O estado é mantido em memória enquanto o programa estiver em execução.
 - Comandos críticos de memória exigem login root. Os demais comandos seguem a política de autenticação da Etapa 3.
+
+## Etapa 5 — CPU e processos
+
+Execute `python etapa5.py` (mesmas opções da etapa 4). Para demonstração, defina a variável de ambiente `SIM_ROOT_PASSWORD=demo123` e execute `python etapa5.py --dynamic-kb 8 --script exemplo_etapa5.txt`. A senha é apenas de demonstração. O comando `help` lista as opções.
+
+- `create_process --name App --burst 8ms --priority 1 --size 32KB --type normal --syscall "read_disk at 3ms (duration: 4ms)"` cria tarefa escalonável. Sem `--burst`, mantém a criação de memória da etapa 4.
+- `--syscall random` agenda um evento pseudoaleatório reproduzível (semente 42). Instantes de eventos são tempo de CPU consumido pela tarefa, não relógio global.
+- `--mutex "lock Buffer at 1ms" --mutex "unlock Buffer at 4ms"` agenda disputa e liberação. T1/T2 são tarefas independentes representando threads didáticas, sem espaço de endereçamento compartilhado.
+- `schedule --algorithm Priority_RR --quantum 2ms` executa até conclusão, impasse ou limite de 100000 passos; `run_simulation --steps 3` avança o relógio global. Menor número = maior prioridade. Preempção por prioridade e RR entre iguais.
+- `metrics` / `process_status`: WT conta apenas tempo pronto; TAT = conclusão - chegada; resposta = primeiro despacho - chegada; trocas contam mudanças entre PIDs (ociosidade não conta). CPU = tempo ocupado / tempo total. Médias incluem apenas tarefas concluídas.
+- Referências de páginas usam o gerenciador da etapa 4; LRU usa contador de referências, não milissegundos. Page faults são resolvidos instantaneamente no modelo; swap e syscall geram registros na fila de E/S, duração de syscall é configurada e não calculada pelo HDD/RAID. A memória é liberada na conclusão.
+- Controle global da CPU exige root. Não é um sistema operacional real. Não há threads reais nem execução de código de máquina.
+
+Testes: `python -m unittest discover -s tests -v`.
