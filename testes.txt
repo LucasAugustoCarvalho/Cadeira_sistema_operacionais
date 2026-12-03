@@ -1,0 +1,13 @@
+test_cpu (test_simulador.Tests.test_cpu) ... ok
+test_fs (test_simulador.Tests.test_fs) ... ok
+test_io (test_simulador.Tests.test_io) ... ok
+test_memory (test_simulador.Tests.test_memory) ... ok
+test_mutex (test_simulador.Tests.test_mutex) ... ok
+test_security (test_simulador.Tests.test_security) ... ok
+test_threads (test_simulador.Tests.test_threads) ... ok
+test_web_without_hashlib_pbkdf2 (test_simulador.Tests.test_web_without_hashlib_pbkdf2) ... ok
+
+----------------------------------------------------------------------
+Ran 8 tests in 0.834s
+
+OK

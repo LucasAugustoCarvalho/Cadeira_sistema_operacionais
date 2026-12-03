@@ -1,229 +1,172 @@
-# Simulador de Sistema de Arquivos (Python)
+# Simulador integrado de Sistema Operacional
 
-Projeto didático com árvore de diretórios, CRUD, caminhos absolutos/relativos, disco de blocos fixos e duas estratégias de alocação: **contígua** e **indexada**.
-
-## Executar
-
-Requer Python 3.10+; nenhuma dependência externa.
-
-```bash
-python simulador.py --strategy indexed --blocks 16 --block-size 4096
-python simulador.py --strategy contiguous --blocks 16 --block-size 4096
-python simulador.py --script exemplo.txt
-python -m unittest discover -s tests -v
-```
-
-## Comandos
-
-```text
-help
-mkdir /sistema
-mkdir /sistema/logs
-create /sistema/logs/app.log --size 10KB
-tree
-fs_status --details
-cd /sistema
-pwd
-write notas.txt "Olá mundo"
-cat notas.txt
-resize /sistema/logs/app.log 2KB
-mv notas.txt notas2.txt
-rm notas2.txt
-rm /sistema --recursive
-compact
-save disco.json
-load disco.json
-exit
-```
-
-`create` reserva tamanho lógico sem gerar bytes reais. `write` armazena texto UTF-8. `resize` ajusta tamanho e descarta conteúdo materializado. `save`/`load` persistem a simulação em JSON.
-
-## Fragmentação
-
-- **Interna:** bytes não utilizados no último bloco de dados de cada arquivo.
-- **Externa (contígua):** total de blocos livres fora do maior trecho livre, em bytes; métrica operacional de dispersão, não uma quantidade universal de bytes irrecuperáveis.
-- **Compactação:** indicada quando existem múltiplos trechos livres na estratégia contígua; `compact` reorganiza arquivos. Na indexada, os blocos de dados podem ser dispersos e não exigem compactação.
-- **Índice:** na estratégia indexada cada arquivo reserva um bloco de metadados/índice, inclusive arquivos vazios. Diretórios são metadados em memória e não ocupam blocos. O bloco índice não entra na fragmentação interna dos dados.
-
-## Publicar no GitHub
-
-```bash
-git init
-git add .
-git commit -m "Implementa simulador de sistema de arquivos"
-git branch -M main
-git remote add origin https://github.com/SEU-USUARIO/simulador-sistema-arquivos.git
-git push -u origin main
-```
-
-Crie antes um repositório vazio no GitHub. O projeto é uma simulação em memória, não um driver real de disco.
-
----
-
-# Etapa 2 — E/S, escalonamento, SSD e RAID
-
-A **entrada principal integrada** é `etapa2.py` (a entrada antiga `simulador.py` continua disponível para executar apenas a Etapa 1). Requer Python 3.10+ e não utiliza bibliotecas externas.
-
-```bash
-python etapa2.py --device hdd --algorithm SSTF --raid 5 --disks 3
-python etapa2.py --device ssd --raid 1 --disks 2
-python etapa2.py --script exemplo_etapa2.txt
-python -m unittest discover -s tests -v
-```
-
-### Comandos interativos
-
-```text
-mkdir /sistema
-mkdir /sistema/logs
-write_file /sistema/logs/app.log "Novo Registro"
-read_file /sistema/logs/app.log
-io_queue
-io_run SSTF
-schedule_demo SSTF 53 98 183 37 122 14
-fs_status --details
-raid_status
-raid_fail 2
-raid_read 1
-raid_rebuild 2
-ssd_status
-help
-```
-
-- `write_file` cria ou sobrescreve um arquivo, gerando requisições de E/S para os blocos físicos de índice e dados. Também aceita `--size 8KB` para conteúdo simulado preenchido com zeros. `read_file` lê e enfileira requisições. `rm` gera eventos de liberação; `mv` e `compact` atualizam a imagem RAID.
-- `io_run [FCFS|SSTF|SCAN|C-SCAN]` consome a fila e mostra percurso e deslocamento. `schedule_demo` reproduz um conjunto de trilhas informado; com o exemplo do enunciado, o SSTF totaliza **208 trilhas**.
-- Para HDD, cada bloco lógico é mapeado para `bloco % número_de_trilhas`, uma abstração didática. O SCAN percorre até a borda antes de inverter, quando há pedidos na outra direção. O C-SCAN contabiliza o retorno entre bordas.
-- Para SSD, o FTL demonstra tradução de páginas lógicas em páginas físicas e uma política simplificada de wear leveling: grava na página disponível com menor número de gravações. Não simula blocos de apagamento reais, garbage collection ou amplificação de escrita.
-- RAID 0: distribuição em faixas, sem redundância. RAID 1: espelhamento em todos os discos. RAID 5: paridade XOR rotativa; suporta a falha de **um disco**. `raid_fail N` marca o disco como indisponível, `raid_read BLOCO` demonstra a recuperação e `raid_rebuild N` reconstrói os dados do disco substituído.
-- A imagem RAID armazena o conteúdo lógico dos blocos de dados; blocos de metadados e livres são representados por zeros. O comando `raid_status` lista a localização dos blocos e a paridade. Gravações em modo degradado são bloqueadas nesta versão para manter o exemplo simples.
-
-**Limitações:** este é um simulador educacional, não um sistema de arquivos real. Os tempos de seek, a durabilidade física de SSDs, a sincronização persistente entre processos e a tolerância a falhas reais não são modelados. A fila representa solicitações geradas por operações, não paralelismo de hardware. O arquivo JSON da Etapa 1 salva a árvore e o mapa lógico, mas não persiste o estado de falhas RAID nem a contagem de desgaste do SSD.
-
----
-
-# Etapa 3 — Segurança, identidade, ACL, criptografia e antivírus simulado
+Projeto didático em Python 3.10+, composto de cinco etapas cumulativas. Todos os dados são mantidos em RAM; o disco, SSD, RAID, CPU e memória são abstrações, não dispositivos reais.
 
 ## Instalação e execução
 
-Python 3.10+:
-
 ```bash
+python -m venv .venv
+# Windows: .venv\Scripts\activate
+# Linux: source .venv/bin/activate
 python -m pip install -r requirements.txt
-python etapa3.py
+python main.py --stage 5
 ```
 
-Defina a senha de root no prompt inicial. O simulador inicia **sem sessão autenticada**. Faça `login --user root` e informe a senha no prompt oculto. Para testar com um script didático (senhas de demonstração, não use senhas reais):
+O terminal começa como root (senha didática `root`). Digite `help` para a lista de comandos e `exit` para sair. Não use senhas reais. Os comandos utilizam argumentos posicionais e tamanhos em bytes, diferentemente de algumas flags dos exemplos do professor.
 
-```bash
-# Linux/macOS
-SIM_ROOT_PASSWORD=demo-root python etapa3.py --script exemplo_etapa3.txt
-# PowerShell
-$env:SIM_ROOT_PASSWORD="demo-root"; python etapa3.py --script exemplo_etapa3.txt
-```
+## Estrutura e dependências
 
-## Comandos novos
+| Arquivo | Responsabilidade | Integração |
+|---|---|---|
+| etapa1.py | Árvore, CRUD, i-nodes, blocos, mapa | Base |
+| etapa2.py | SSTF/FCFS, SSD, RAID 5 | E/S acionada por leitura/gravação da etapa 1 |
+| etapa3.py | Identidade, ACL POSIX, criptografia, auditoria | Autoriza operações da etapa 1, criptografa antes da etapa 2 |
+| etapa4.py | RAM reservada, paginação, LRU, swap | Swap gera E/S na etapa 2; comandos administrativos protegidos pela etapa 3 |
+| etapa5.py | Processos, threads, mutex, prioridade + RR | Usa memória da etapa 4, E/S da etapa 2 e privilégios da etapa 3 |
+| main.py | Terminal e composição dos módulos | Ativa etapas cumulativamente |
+| demo.py | Demonstrações cumulativas | Executa cenários sem interação |
+| test_simulador.py | Testes automatizados | unittest |
+
+## Etapa 1 — Sistema de arquivos
+
+Execute `python main.py --stage 1`.
 
 ```text
-login --user root
-logout
-whoami
+mkdir /sistema
+mkdir /sistema/logs
+create /sistema/logs/app.log 10240
+tree
+fs_status
+cd /sistema/logs
+write_file app.log "Novo Registro"
+read_file app.log
+mv app.log novo.log
+rm novo.log
+cd /
+```
+
+128 blocos de 4096 bytes. Cada objeto possui um bloco de metadados (i-node simulado) e arquivos possuem uma lista de blocos de dados. O mapa usa I (inode), D (dados), . (livre). O arquivo de 10240 bytes ocupa três blocos de dados, com 2048 bytes de fragmentação interna. A alocação indexada não exige contiguidade; fragmentação externa e compactação do disco não são necessárias. Diretórios não vazios não podem ser removidos.
+
+## Etapa 2 — Entrada e saída
+
+Execute `python main.py --stage 2`.
+
+```text
+disk_schedule 53 98 183 37 122 14
+create /planilha.csv 8192
+io_status
+raid_status
+raid_fail 1
+read_file /planilha.csv
+raid_rebuild 1
+medium SSD
+write_file /planilha.csv "Teste SSD"
+ssd_status
+```
+
+SSTF atende a trilha mais próxima (208 trilhas no exemplo); FCFS pode ser selecionado com `disk_algorithm FCFS`. Cada gravação de dados é espelhada no arranjo RAID 5 simulado, com paridade XOR rotativa entre três discos. Uma falha pode ser recuperada e reconstruída; duas falhas tornam o arranjo indisponível. A leitura valida os dados reconstruídos contra a representação lógica. SSD usa remapeamento para páginas com menor desgaste, sem deslocamento de braço.
+
+## Etapa 3 — Segurança
+
+Execute `python main.py --stage 3`.
+
+```text
+create /config.sys
+write_file /config.sys "segredo"
+chmod /config.sys 600
 groupadd devs
-useradd carlos --group devs
-usermod carlos --group admin
-passwd carlos
-chmod 750 /sistema/config.sys
-chown root:admin /sistema/config.sys
-ls_acl /sistema/config.sys
-encrypt_file /home/carlos/segredo.txt
-read_file /home/carlos/segredo.txt --key MinhaChave123
-decrypt_file /home/carlos/segredo.txt
+useradd carlos devs
+login carlos
+read_file /config.sys
+login root
+encrypt_file /config.sys
 antivirus_scan /
-antivirus_scan / --key MinhaChave123
-tamper_block 3
-audit_log
+decrypt_file /config.sys
+audit
 ```
 
-**Importante:** `--password` e `--key` expõem segredos no histórico do shell e nos arquivos de script. Prefira os prompts ocultos para operações interativas. Não versionar senhas reais.
+As senhas são solicitadas interativamente. O hash usa PBKDF2-HMAC-SHA256 com salt aleatório e 200 mil iterações. Permissões rwx para proprietário, grupo e outros; root tem acesso administrativo. Fernet fornece criptografia autenticada, com chave derivada de senha. O conteúdo cifrado é gravado nos blocos e no RAID. A varredura compara SHA-256 e procura marcadores didáticos `EICAR` e `MALWARE_TEST` em arquivos não cifrados. Não é um antivírus real.
 
-### Regras de segurança
+## Etapa 4 — Memória
 
-- **Modo Usuário:** usuários autenticados não-root; criação e leitura condicionadas às permissões POSIX `rwx` de proprietário/grupo/outros. É necessário `x` para atravessar diretórios e `wx` no pai para criar/remover arquivos.
-- **Modo Kernel:** sessão autenticada como root; permite gerenciar usuários/grupos, alterar proprietário, compactar, simular falhas e adulterações e executar auditoria. Não é o kernel real do sistema operacional.
-- **Senhas:** PBKDF2-HMAC-SHA256 com sal aleatório e 310.000 iterações; comparação em tempo constante. A senha não é armazenada em texto puro.
-- **Criptografia:** AES-256-GCM autenticado, chave derivada de senha com scrypt e sal aleatório; nonce aleatório por arquivo. Conteúdo criptografado (base64) é o conteúdo efetivamente passado à camada de blocos e RAID. Somente arquivos com texto materializado podem ser criptografados; arquivos criados apenas com `--size` são reservas simuladas.
-- **Integridade:** hashes SHA-256 dos blocos lidos do RAID são comparados com o baseline confiável da sessão. Assinaturas didáticas `SIMULATED_MALWARE` e `EICAR-STANDARD-ANTIVIRUS-TEST-FILE` são procuradas em arquivos legíveis; conteúdo criptografado só pode ser inspecionado se uma chave for fornecida. O comando `tamper_block` altera diretamente um bloco do RAID sem atualizar o baseline, simulando adulteração.
-- **Auditoria:** operações negadas e eventos críticos registrados em memória. Logs não incluem senhas ou chaves.
-
-### Limitações didáticas
-
-- Usuários, ACL, baseline e logs permanecem **somente em memória** durante a execução. `save`/`load` estão desabilitados na Etapa 3 para evitar salvar um disco sem metadados de segurança.
-- O modelo é de **bits POSIX rwx**, não ACLs estendidas com regras por usuário.
-- Os hashes de referência ficam em memória, não em armazenamento externo imutável; não resistem a um atacante com controle total do processo Python.
-- A varredura não é antivírus real e não substitui ferramentas de proteção.
-- O texto cifrado é representado por base64 no sistema de arquivos, com overhead de armazenamento; os dados cifrados são gravados na simulação RAID.
-- Não use este simulador para armazenar dados sensíveis de produção.
-
-## Testes
-
-```bash
-python -m unittest discover -s tests -v
-```
-
-O conjunto inclui testes das três etapas: arquivos, E/S/RAID e segurança.
-
----
-
-## Etapa 4 — Gerenciamento de memória híbrida
-
-O executável `etapa4.py` preserva os comandos das Etapas 1, 2 e 3 e acrescenta memória RAM simulada.
-
-### Executar
-
-```bash
-pip install -r requirements.txt
-python etapa4.py
-python etapa4.py --script exemplo_etapa4.txt
-python etapa4.py --dynamic-kb 8 --page-kb 4 --replacement SECOND_CHANCE
-python -m unittest discover -s tests -v
-```
-
-A senha inicial de root é solicitada no terminal. Para executar scripts de exemplo sem prompts, configure a variável de ambiente `SIM_ROOT_PASSWORD` e use a mesma senha no comando `login` do script. **Não publique senhas reais**.
-
-### Comandos de memória
+Execute `python main.py --stage 4`.
 
 ```text
-create_process --name Kernel_DiskDriver --size 512KB --type critical
-create_process --name App_Navegador --size 10KB --type normal
-terminate_process --name Kernel_DiskDriver
-memory_status --reserved
-memory_status --virtual
+mem_create driver 524288 critical
+mem_create net 1048576 critical
+mem_create crypto 524288 critical
+mem_release net
 memory_status
-memory_compact --reserved
-translate_address --process App_Navegador --page 1
-execute_step --process App_Navegador --instruction "LOAD_DATA Página 2"
-memory_algorithm LRU
-memory_algorithm SECOND_CHANCE
+memory_compact
+mem_create app 40960
+translate_address app 0
+translate_address app 1
+translate_address app 2
+translate_address app 3
+translate_address app 4
+translate_address app 5
+translate_address app 6
+translate_address app 7
+translate_address app 8
+translate_address app 0
+memory_status
 ```
 
-- Região reservada: 4 MB, dos quais 1 MB para o núcleo base; alocação contígua de processos críticos; compactação controlada por root.
-- Região dinâmica: 64 KB por padrão, molduras de 4 KB, páginas sob demanda. Ajuste as capacidades na linha de comando.
-- O endereço físico exibido é um offset na RAM simulada, após a região reservada.
-- Fragmentação interna: bytes inutilizados na última página lógica do processo; fragmentação externa: soma das lacunas livres fora da maior lacuna contígua da região reservada.
-- `LRU` escolhe a página residente menos recentemente utilizada; `SECOND_CHANCE` usa bits de referência e ponteiro circular.
-- `SWAP_IN` e `SWAP_OUT` são eventos didáticos registrados na fila de E/S integrada da Etapa 2; não são gravados bytes de memória reais em um arquivo de swap persistente. A política não simula páginas sujas ou tempos reais.
-- A tabela de páginas é criada sem reservar molduras; a primeira referência gera um page fault. O estado é mantido em memória enquanto o programa estiver em execução.
-- Comandos críticos de memória exigem login root. Os demais comandos seguem a política de autenticação da Etapa 3.
+Região reservada de 4 MiB, dos quais 1 MiB pertence ao kernel. Região dinâmica de oito molduras de 4 KiB, com paginação sob demanda e LRU global. A compactação move somente alocações simuladas da área reservada. O swap registra páginas expulsas e gera eventos de E/S; não guarda bytes reais de memória. Endereço físico = base da região dinâmica + moldura × tamanho da página + deslocamento.
 
-## Etapa 5 — CPU e processos
+## Etapa 5 — Processos
 
-Execute `python etapa5.py` (mesmas opções da etapa 4). Para demonstração, defina a variável de ambiente `SIM_ROOT_PASSWORD=demo123` e execute `python etapa5.py --dynamic-kb 8 --script exemplo_etapa5.txt`. A senha é apenas de demonstração. O comando `help` lista as opções.
+Execute `python main.py --stage 5`.
 
-- `create_process --name App --burst 8ms --priority 1 --size 32KB --type normal --syscall "read_disk at 3ms (duration: 4ms)"` cria tarefa escalonável. Sem `--burst`, mantém a criação de memória da etapa 4.
-- `--syscall random` agenda um evento pseudoaleatório reproduzível (semente 42). Instantes de eventos são tempo de CPU consumido pela tarefa, não relógio global.
-- `--mutex "lock Buffer at 1ms" --mutex "unlock Buffer at 4ms"` agenda disputa e liberação. T1/T2 são tarefas independentes representando threads didáticas, sem espaço de endereçamento compartilhado.
-- `schedule --algorithm Priority_RR --quantum 2ms` executa até conclusão, impasse ou limite de 100000 passos; `run_simulation --steps 3` avança o relógio global. Menor número = maior prioridade. Preempção por prioridade e RR entre iguais.
-- `metrics` / `process_status`: WT conta apenas tempo pronto; TAT = conclusão - chegada; resposta = primeiro despacho - chegada; trocas contam mudanças entre PIDs (ociosidade não conta). CPU = tempo ocupado / tempo total. Médias incluem apenas tarefas concluídas.
-- Referências de páginas usam o gerenciador da etapa 4; LRU usa contador de referências, não milissegundos. Page faults são resolvidos instantaneamente no modelo; swap e syscall geram registros na fila de E/S, duração de syscall é configurada e não calculada pelo HDD/RAID. A memória é liberada na conclusão.
-- Controle global da CPU exige root. Não é um sistema operacional real. Não há threads reais nem execução de código de máquina.
+```text
+create_process App_Web 8 1 32768 normal 3:4
+create_process App_Render 5 2 32768 normal random
+create_process App_Outro 4 1 32768 normal
+schedule 2 3
+memory_status
+schedule 2
+metrics
+```
 
-Testes: `python -m unittest discover -s tests -v`.
+Prioridade numérica menor significa prioridade maior. RR dentro de cada prioridade; chegada de tarefa de prioridade superior pode interromper a atual. Cada tick representa 1 ms e referencia uma página pseudoaleatória (semente 42). Syscalls são agendadas pelo tempo de CPU consumido, não pelo relógio global; `3:4` significa bloquear após três instruções por quatro ticks. WT conta somente tempo na fila pronta; TAT = conclusão - chegada; tempo bloqueado é contado separadamente. Trocas contam mudanças diretas entre contextos de CPU, não transições para ociosidade.
+
+### Threads e mutex (nova sessão)
+
+```text
+create_process Pai 4 1 32768 normal
+mutex_action 101 0 lock buffer
+mutex_action 101 3 unlock buffer
+thread_create 101 T2 2 0:lock:buffer
+schedule 2
+metrics
+```
+
+Threads possuem contextos escalonáveis próprios e compartilham a memória virtual do processo pai. Um mutex ocupado bloqueia o contexto concorrente. O desbloqueio permite nova tentativa de aquisição. A memória é liberada quando o último contexto encerra. Uma tentativa de aquisição bloqueada consome um tick de despacho sem instrução útil. Deadlock global de mutex é detectado.
+
+## Demonstrações e testes
+
+```bash
+python demo.py --stage 1
+python demo.py --stage 2
+python demo.py --stage 3
+python demo.py --stage 4
+python demo.py --stage 5
+python -m unittest -v
+```
+
+## Limites e decisões
+
+- Uma estratégia física (indexada) foi escolhida conforme autorização do professor; RAID 5, SSTF/FCFS e LRU são as estratégias implementadas.
+- I-nodes são estruturas Python, não estruturas binárias persistidas. O disco lógico é a fonte primária; o RAID valida/reconstrói dados, mas não é um backend exclusivo. Remoções liberam blocos lógicos, sem limpeza física do RAID.
+- Swap e syscalls usam eventos de E/S abstratos; não executam leitura de um arquivo específico nem simulam latência a partir do deslocamento do braço. Page faults são tratados no próprio tick, sem bloqueio adicional. SSD é um modelo simplificado de desgaste.
+- Kernel/usuário são privilégios simulados dentro do terminal, não isolamento real do sistema operacional hospedeiro. Grupos são únicos por usuário. A senha inicial é apenas para demonstração.
+- Métricas e linhas do tempo são calculadas pelo simulador; podem divergir dos exemplos ilustrativos do enunciado, que não são totalmente consistentes com os bursts e quantum informados.
+- Não há persistência nem interface gráfica externa; o mapa visual é textual no terminal. O projeto não usa threads reais do Python, pois a concorrência é simulada por ticks.
+
+## Versão web
+
+Abra `index.html` em um navegador moderno com internet. A página incorpora os cinco módulos Python e utiliza Pyodide. Consulte `PUBLICACAO.md` para instruções de execução, hospedagem no GitHub Pages e limitações da validação. `build_web.py` regenera o HTML quando o código é alterado.
+
+## Correção de compatibilidade web
+
+A derivação PBKDF2-HMAC-SHA256 passou a usar `cryptography.hazmat.primitives.kdf.pbkdf2.PBKDF2HMAC`, com os mesmos 200.000 ciclos, salt e chave de 32 bytes, sem depender de `hashlib.pbkdf2_hmac` (ausente no ambiente Pyodide observado). A alteração vale para cadastro, login e criptografia. O HTML foi reconstruído com o código corrigido. O teste de regressão simula a ausência da função e valida as cinco etapas, autenticação e criptografia/descriptografia, inclusive a rejeição de credenciais e chave inválidas. O teste completo no navegador continua pendente.
